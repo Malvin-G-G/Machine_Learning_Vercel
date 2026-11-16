@@ -49,7 +49,6 @@ button:disabled {
   color: red;
 }
 
-/* ===== Upload file feature ===== */
 .source-tabs {
   display: flex;
   gap: 8px;

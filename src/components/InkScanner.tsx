@@ -71,7 +71,6 @@ function initOpenCv(): Promise<{ cv: any }> {
   return cvInstancePromise;
 }
 
-// Ink-centric preprocessing with multi-line strip stacking (224x224)
 function buildInkCanvas(
   cv: any,
   sourceCanvas: HTMLCanvasElement,
@@ -87,7 +86,6 @@ function buildInkCanvas(
   cv.cvtColor(srcMat, gray, cv.COLOR_RGBA2GRAY);
   srcMat.delete();
 
-  // Optional auto-trim for dark camera borders
   if (trimBorder) {
     const hRaw = gray.rows;
     const wRaw = gray.cols;
@@ -132,7 +130,6 @@ function buildInkCanvas(
     hierarchy.delete();
   }
 
-  // 1. Upscale low-height images (< 120px)
   const h0 = gray.rows;
   const w0 = gray.cols;
   if (h0 < 120) {
@@ -150,7 +147,6 @@ function buildInkCanvas(
     gray = upMat;
   }
 
-  // 2. Background estimation using Morphological Closing + Gaussian Blur
   const closeKernel = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(35, 35));
   const bgClosed = new cv.Mat();
   const bgSmooth = new cv.Mat();
@@ -165,7 +161,6 @@ function buildInkCanvas(
   bgSmooth.delete();
   gray.delete();
 
-  // 3. Polarity inversion (background = 0, ink = 90..255)
   const rows = normPaper.rows;
   const cols = normPaper.cols;
   const totalPixels = rows * cols;
@@ -210,7 +205,6 @@ function buildInkCanvas(
     }
   }
 
-  // 4. Tight bounding-box crop around ink strokes
   const binMat = new cv.Mat(rows, cols, cv.CV_8UC1);
   for (let i = 0; i < totalPixels; i++) {
     binMat.data[i] = inkClean[i] > 0 ? 255 : 0;
@@ -259,7 +253,6 @@ function buildInkCanvas(
     cropped = inkCleanMat;
   }
 
-  // 5. Multi-line strip stacking for wide single-line sentences
   const hc = cropped.rows;
   const wc = cropped.cols;
   const aspectRatio = wc / Math.max(hc, 1);
@@ -288,7 +281,6 @@ function buildInkCanvas(
     block = cropped;
   }
 
-  // 6. Proportional resize onto 224x224 black canvas
   const hb = block.rows;
   const wb = block.cols;
   const usableSize = targetSize - 12;
@@ -676,7 +668,6 @@ export default function InkScanner({ classNames }: InkScannerProps) {
       </div>
 
       <div className='wizard-content'>
-        {/* Execution mode bar */}
         <div className='runner-bar'>
           <div className='runner-tabs'>
             <button
