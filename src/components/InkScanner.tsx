@@ -12,7 +12,7 @@ interface InkScannerProps {
 }
 
 type RunnerMode = "local" | "remote";
-type ModelOption = "ensemble" | "efficient" | "cnn";
+type ModelOption = "efficient" | "cnn";
 
 const V2_MODEL_CONFIGS = [
   {
@@ -71,7 +71,6 @@ function initOpenCv(): Promise<{ cv: any }> {
   return cvInstancePromise;
 }
 
-// Ink-centric preprocessing with multi-line strip stacking (224x224)
 function buildInkCanvas(
   cv: any,
   sourceCanvas: HTMLCanvasElement,
@@ -87,7 +86,6 @@ function buildInkCanvas(
   cv.cvtColor(srcMat, gray, cv.COLOR_RGBA2GRAY);
   srcMat.delete();
 
-  // Optional auto-trim for dark camera borders
   if (trimBorder) {
     const hRaw = gray.rows;
     const wRaw = gray.cols;
@@ -132,7 +130,6 @@ function buildInkCanvas(
     hierarchy.delete();
   }
 
-  // 1. Upscale low-height images (< 120px)
   const h0 = gray.rows;
   const w0 = gray.cols;
   if (h0 < 120) {
@@ -150,7 +147,6 @@ function buildInkCanvas(
     gray = upMat;
   }
 
-  // 2. Background estimation using Morphological Closing + Gaussian Blur
   const closeKernel = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(35, 35));
   const bgClosed = new cv.Mat();
   const bgSmooth = new cv.Mat();
@@ -165,7 +161,6 @@ function buildInkCanvas(
   bgSmooth.delete();
   gray.delete();
 
-  // 3. Polarity inversion (background = 0, ink = 90..255)
   const rows = normPaper.rows;
   const cols = normPaper.cols;
   const totalPixels = rows * cols;
@@ -210,7 +205,6 @@ function buildInkCanvas(
     }
   }
 
-  // 4. Tight bounding-box crop around ink strokes
   const binMat = new cv.Mat(rows, cols, cv.CV_8UC1);
   for (let i = 0; i < totalPixels; i++) {
     binMat.data[i] = inkClean[i] > 0 ? 255 : 0;
@@ -259,7 +253,6 @@ function buildInkCanvas(
     cropped = inkCleanMat;
   }
 
-  // 5. Multi-line strip stacking for wide single-line sentences
   const hc = cropped.rows;
   const wc = cropped.cols;
   const aspectRatio = wc / Math.max(hc, 1);
@@ -288,7 +281,6 @@ function buildInkCanvas(
     block = cropped;
   }
 
-  // 6. Proportional resize onto 224x224 black canvas
   const hb = block.rows;
   const wb = block.cols;
   const usableSize = targetSize - 12;
@@ -406,13 +398,12 @@ export default function InkScanner({ classNames }: InkScannerProps) {
   const [trimBorder, setTrimBorder] = useState(false);
   const [runnerMode, setRunnerMode] = useState<RunnerMode>("local");
   const [serverUrl, setServerUrl] = useState("");
-  const [selectedModel, setSelectedModel] = useState<ModelOption>("ensemble");
+  const [selectedModel, setSelectedModel] = useState<ModelOption>("efficient");
 
   const [prepPreviewUrl, setPrepPreviewUrl] = useState("");
   const [predicting, setPredicting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [ensembleTop5, setEnsembleTop5] = useState<PredictionResult[] | null>(null);
   const [effTop5, setEffTop5] = useState<PredictionResult[] | null>(null);
   const [cnnTop5, setCnnTop5] = useState<PredictionResult[] | null>(null);
   const [summaryInfo, setSummaryInfo] = useState<{
@@ -489,7 +480,7 @@ export default function InkScanner({ classNames }: InkScannerProps) {
 
   useEffect(() => {
     if (!captured) {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPreview("");
       return;
     }
@@ -502,7 +493,6 @@ export default function InkScanner({ classNames }: InkScannerProps) {
     setCaptured(blob);
     setShowCropper(false);
     setPrepPreviewUrl("");
-    setEnsembleTop5(null);
     setEffTop5(null);
     setCnnTop5(null);
     setSummaryInfo(null);
@@ -540,23 +530,11 @@ export default function InkScanner({ classNames }: InkScannerProps) {
         const probsEff = await getModelProbs(models.efficient, cleanCanvas224);
         const probsCnn = await getModelProbs(models.cnn, cleanCanvas224);
 
-        const probsEns = new Float32Array(classNames.length);
-        for (let i = 0; i < classNames.length; i++) {
-          probsEns[i] = 0.6 * probsEff[i] + 0.4 * probsCnn[i];
-        }
-
-        const top5Ens = rankTop5(probsEns, classNames);
         const top5Eff = rankTop5(probsEff, classNames);
         const top5Cnn = rankTop5(probsCnn, classNames);
 
-        const activeTop =
-          selectedModel === "ensemble"
-            ? top5Ens[0]
-            : selectedModel === "efficient"
-              ? top5Eff[0]
-              : top5Cnn[0];
+        const activeTop = selectedModel === "efficient" ? top5Eff[0] : top5Cnn[0];
 
-        setEnsembleTop5(top5Ens);
         setEffTop5(top5Eff);
         setCnnTop5(top5Cnn);
         setSummaryInfo({
@@ -585,11 +563,9 @@ export default function InkScanner({ classNames }: InkScannerProps) {
         const filePath = uploadedPaths[0];
 
         const modeLabel =
-          selectedModel === "ensemble"
-            ? "Ensemble Terbaik (EfficientNetB0 + Custom CNN)"
-            : selectedModel === "efficient"
-              ? "EfficientNetB0 (Fine-Tuned - Val Acc 94.89%)"
-              : "Custom CNN + Dense Network (Val Acc 94.51%)";
+          selectedModel === "efficient"
+            ? "EfficientNetB0 (Fine-Tuned - Val Acc 94.89%)"
+            : "Custom CNN + Dense Network (Val Acc 94.51%)";
 
         const callRes = await fetch(`${baseUrl}/gradio_api/call/klasifikasi_tulisan_tangan`, {
           method: "POST",
@@ -637,7 +613,6 @@ export default function InkScanner({ classNames }: InkScannerProps) {
           score: item.confidence,
         }));
 
-        setEnsembleTop5(mappedTop5);
         setEffTop5(mappedTop5);
         setCnnTop5(mappedTop5);
 
@@ -657,12 +632,7 @@ export default function InkScanner({ classNames }: InkScannerProps) {
     }
   }
 
-  const displayedResults =
-    selectedModel === "ensemble"
-      ? ensembleTop5
-      : selectedModel === "efficient"
-        ? effTop5
-        : cnnTop5;
+  const displayedResults = selectedModel === "efficient" ? effTop5 : cnnTop5;
 
   return (
     <div className='wizard-card'>
@@ -676,7 +646,6 @@ export default function InkScanner({ classNames }: InkScannerProps) {
       </div>
 
       <div className='wizard-content'>
-        {/* Execution mode bar */}
         <div className='runner-bar'>
           <div className='runner-tabs'>
             <button
@@ -752,10 +721,6 @@ export default function InkScanner({ classNames }: InkScannerProps) {
             <div className='model-option-grid'>
               {[
                 {
-                  id: "ensemble",
-                  title: "Ensemble (EfficientNetB0 + CNN)",
-                },
-                {
                   id: "efficient",
                   title: "EfficientNetB0 (Fine-Tuned)",
                 },
@@ -824,10 +789,9 @@ export default function InkScanner({ classNames }: InkScannerProps) {
               )}
             </div>
 
-            {runnerMode === "local" && ensembleTop5 && effTop5 && cnnTop5 ? (
-              <div className='results-three-cols'>
+            {runnerMode === "local" && effTop5 && cnnTop5 ? (
+              <div className='results-two-cols'>
                 {[
-                  { title: "Ensemble", data: ensembleTop5 },
                   { title: "EfficientNetB0", data: effTop5 },
                   { title: "CNN", data: cnnTop5 },
                 ].map((col) => (
