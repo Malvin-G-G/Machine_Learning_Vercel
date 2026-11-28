@@ -318,6 +318,7 @@ button:disabled {
     min-width: 0;
   }
 }
+
 .image-preview-card,
 .resize-preview {
   margin-top: 25px;
@@ -719,7 +720,7 @@ button:disabled {
 
 .model-option-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 16px;
 }
@@ -800,9 +801,9 @@ button:disabled {
   background: #000;
 }
 
-.results-three-cols {
+.results-two-cols {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   text-align: left;
 }
@@ -873,6 +874,11 @@ button:disabled {
 
   .brand {
     font-size: 18px;
+  }
+
+  .model-option-grid,
+  .results-two-cols {
+    grid-template-columns: 1fr;
   }
 }
 
